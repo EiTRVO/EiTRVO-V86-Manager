@@ -32,6 +32,7 @@
       justify-content: center;
       overflow: hidden;
       background: #081426;
+      touch-action: none;
     }
 
     @supports (width: min(100vw, 1vh)) {
@@ -708,6 +709,73 @@
       }
     }
 
+    // 触屏长按模拟鼠标右键。普通点击/滑动仍交给 v86 的 MouseAdapter 处理。
+    let longPressInstalled = false;
+    function installLongPressRightClick(container) {
+      if (!container || longPressInstalled) {
+        return;
+      }
+      longPressInstalled = true;
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let moved = false;
+
+      function clearTimer() {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      container.addEventListener("touchstart", (event) => {
+        if (!emulator || !emulator.is_running()) {
+          return;
+        }
+        const touch = event.changedTouches && event.changedTouches[event.changedTouches.length - 1];
+        if (!touch) {
+          return;
+        }
+        startX = touch.clientX;
+        startY = touch.clientY;
+        moved = false;
+        clearTimer();
+        timer = setTimeout(() => {
+          timer = null;
+          if (moved || !emulator || !emulator.is_running()) {
+            return;
+          }
+          const rect = container.getBoundingClientRect();
+          emulator.bus.send("mouse-absolute",
+            [touch.clientX - rect.left, touch.clientY - rect.top, rect.width, rect.height]);
+          emulator.bus.send("mouse-click", [false, false, true]);
+          setTimeout(() => {
+            if (emulator) {
+              emulator.bus.send("mouse-click", [false, false, false]);
+            }
+          }, 90);
+          if (navigator.vibrate) {
+            navigator.vibrate(20);
+          }
+        }, 650);
+      }, { passive: true });
+
+      container.addEventListener("touchmove", (event) => {
+        const touch = event.changedTouches && event.changedTouches[event.changedTouches.length - 1];
+        if (!touch) {
+          return;
+        }
+        if (Math.abs(touch.clientX - startX) > 10 || Math.abs(touch.clientY - startY) > 10) {
+          moved = true;
+          clearTimer();
+        }
+      }, { passive: true });
+
+      container.addEventListener("touchend", clearTimer, { passive: true });
+      container.addEventListener("touchcancel", clearTimer, { passive: true });
+      container.addEventListener("contextmenu", (event) => event.preventDefault());
+    }
+
     // ---- 控制函数（挂到 window，供 ArkTS 通过 runJavaScript 调用） --------
     function startV86() {
       if (!emulator) {
@@ -998,6 +1066,7 @@
       window.__v86 = emulator;
       window.v86 = emulator;
       window.sessionId = sessionId;
+      installLongPressRightClick(screenContainer);
 
       emulator.add_listener("serial0-output-byte", (byte) => {
         serialChunk += String.fromCharCode(byte);

@@ -47,6 +47,7 @@ export class AppContext {
       AppContext.repository = repository;
       AppContext.snapshots = new SnapshotService(repository);
       await ExternalImageStore.activateAll();
+      AppContext.removeLegacyPresetImages();
 
       const records = await repository.list();
       if (records.length > 0) {
@@ -60,6 +61,23 @@ export class AppContext {
       AppContext.initError = AppContext.messageOf(error);
       Log.exception('初始化失败', error as Object);
       AppContext.ready = true;
+    }
+  }
+
+  private static removeLegacyPresetImages(): void {
+    const legacy = [
+      AppPaths.join(AppPaths.mediaRoot(), 'freedos-template.img'),
+      AppPaths.join(AppPaths.mediaRoot(), 'freedos.img')
+    ];
+    for (let i = 0; i < legacy.length; i++) {
+      try {
+        if (FileUtil.exists(legacy[i])) {
+          FileUtil.deleteFile(legacy[i]);
+          Log.info('已清理旧版预置镜像：' + legacy[i]);
+        }
+      } catch (error) {
+        Log.exception('清理旧版预置镜像失败', error as Object);
+      }
     }
   }
 
@@ -137,7 +155,7 @@ export class AppContext {
     }
     const record = await repository.get(snapshot.vmId);
     if (record === null) {
-      throw new Error('快照对应的虚拟机不存在。');
+      throw new Error('快照对应的实例不存在。');
     }
     if (AppContext.activeId === record.id) {
       AppContext.activeId = '';

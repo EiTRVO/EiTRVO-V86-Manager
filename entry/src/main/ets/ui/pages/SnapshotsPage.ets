@@ -33,14 +33,14 @@ export struct SnapshotsPage {
   @State private todayCount: number = 0;
   @State private statusText: string = '';
   @State private compareVisible: boolean = false;
-  @State private compareNewName: string = '—';
-  @State private compareNewTime: string = '—';
-  @State private compareNewSize: string = '—';
-  @State private compareOldName: string = '—';
-  @State private compareOldTime: string = '—';
-  @State private compareOldSize: string = '—';
-  @State private compareDeltaTime: string = '时间差：—';
-  @State private compareDeltaSize: string = '大小差：—';
+@State private compareNewName: string = '—';
+@State private compareNewTime: string = '—';
+@State private compareNewSize: string = '—';
+@State private compareOldName: string = '—';
+@State private compareOldTime: string = '—';
+@State private compareOldSize: string = '—';
+  @State private compareDeltaTime: string = '时间差：';
+  @State private compareDeltaSize: string = '大小差：';
   @State private compareKindNote: string = '类型：—';
 
   aboutToAppear(): void {
@@ -66,7 +66,7 @@ export struct SnapshotsPage {
         this.snapshots = [];
         this.items = [];
         this.vmName = '';
-        this.statusText = '请先在「虚拟机」页面选择一台虚拟机。';
+        this.statusText = '请先在「实例」页面选择一台实例。';
         return;
       }
       const record = await repository.get(activeId);
@@ -136,17 +136,17 @@ export struct SnapshotsPage {
   private async createSnapshot(): Promise<void> {
     const session = AppContext.sessions.find(AppContext.activeId);
     if (session === null) {
-      this.statusText = '请先选择并停止一台虚拟机。';
+      this.statusText = '请先选择并停止一台实例。';
       return;
     }
     if (session.state !== VmSessionState.STOPPED) {
-      this.statusText = '请先在控制台停止虚拟机，再创建冷快照。';
+      this.statusText = '请先在控制台停止实例，再创建冷快照。';
       return;
     }
     try {
       const record = await AppContext.requireRepository().get(session.id);
       if (record === null) {
-        this.statusText = '虚拟机记录不存在。';
+        this.statusText = '实例记录不存在。';
         return;
       }
       await AppContext.requireSnapshots().create(record, session,
@@ -154,7 +154,7 @@ export struct SnapshotsPage {
       await this.refresh();
       this.statusText = '快照已创建。';
     } catch (error) {
-      this.statusText = '创建失败：' + AppContext.messageOf(error as Object);
+      this.statusText = '创建失败' + AppContext.messageOf(error as Object);
     }
   }
 
@@ -166,7 +166,7 @@ export struct SnapshotsPage {
     }
     const session = AppContext.sessions.find(snapshot.vmId);
     if (session !== null && session.state !== VmSessionState.STOPPED) {
-      this.statusText = '请先停止目标虚拟机，再恢复快照。';
+      this.statusText = '请先停止目标实例，再恢复快照。';
       return;
     }
     try {
@@ -192,7 +192,7 @@ export struct SnapshotsPage {
     }
     const record = await AppContext.requireRepository().get(snapshot.vmId);
     if (record === null) {
-      this.statusText = '快照对应的虚拟机不存在。';
+      this.statusText = '快照对应的实例不存在。';
       return;
     }
     try {
@@ -200,7 +200,7 @@ export struct SnapshotsPage {
       await this.refresh();
       this.statusText = '快照副本已创建。';
     } catch (error) {
-      this.statusText = '复制失败：' + AppContext.messageOf(error as Object);
+      this.statusText = '复制失败' + AppContext.messageOf(error as Object);
     }
   }
 
@@ -354,7 +354,7 @@ export struct SnapshotsPage {
     }
     return this.snapshots.length > 0
       ? this.vmName + ' · ' + this.snapshots[0].name
-      : '停止虚拟机后可创建';
+      : '停止实例后可创建';
   }
 
   @Builder
@@ -391,7 +391,7 @@ export struct SnapshotsPage {
         }
         .alignItems(VerticalAlign.Bottom)
         Text(this.statHint(kind))
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.muted)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -432,7 +432,7 @@ export struct SnapshotsPage {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (item.isCurrent) {
             Text('当前')
-              .fontSize(8.5)
+              .fontSize(10)
               .fontColor('#1D4ED8')
               .backgroundColor(Theme.accentSoft)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -441,13 +441,13 @@ export struct SnapshotsPage {
         }
         Row({ space: 8 }) {
           Text(item.vmName)
-            .fontSize(9.5)
+            .fontSize(10)
             .fontColor(Theme.onDarkMuted)
           Text('·')
-            .fontSize(9.5)
+            .fontSize(10)
             .fontColor(Theme.onDarkFaint)
           Text(item.created)
-            .fontSize(9.5)
+            .fontSize(10)
             .fontColor(Theme.onDarkFaint)
         }
       }
@@ -460,7 +460,7 @@ export struct SnapshotsPage {
           .fontSize(11)
           .fontColor(Theme.onDark)
         Text(item.kind)
-          .fontSize(8.5)
+          .fontSize(10)
           .fontColor(Theme.onDarkMuted)
           .backgroundColor('#22FFFFFF')
           .padding({ left: 7, right: 7, top: 2, bottom: 2 })
@@ -508,7 +508,7 @@ export struct SnapshotsPage {
       if (this.items.length === 0) {
         Column({ space: 8 }) {
           AppIcon({ kind: 'camera', iconSize: 26, iconColor: Theme.onDarkFaint })
-          Text('当前虚拟机暂无快照')
+          Text('当前实例暂无快照')
             .fontSize(12)
             .fontColor(Theme.onDarkMuted)
         }
@@ -531,7 +531,7 @@ export struct SnapshotsPage {
 
       Row() {
         Text('完整快照含磁盘 + 内存状态；冷快照仅磁盘 overlay')
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.onDarkFaint)
           .layoutWeight(1)
         PillButton({
@@ -568,7 +568,7 @@ export struct SnapshotsPage {
         if (this.selected() !== null) {
           Text('#' + (this.selected() as SnapshotInfo).sequence + ' · ' +
             (this.selected() as SnapshotInfo).kind)
-            .fontSize(9)
+            .fontSize(10)
             .fontColor(Theme.steelInk)
             .backgroundColor('#26FFFFFF')
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -625,14 +625,14 @@ export struct SnapshotsPage {
 
         Column({ space: 6 }) {
           Text('恢复内容')
-            .fontSize(9)
+            .fontSize(10)
             .fontColor(Theme.steelInkMuted)
             .width('100%')
           Row({ space: 6 }) {
             Row({ space: 5 }) {
               AppIcon({ kind: 'check', iconSize: 10, iconColor: Theme.lime })
               Text('磁盘状态')
-                .fontSize(8.5)
+                .fontSize(10)
                 .fontColor(Theme.steelInk)
             }
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -643,7 +643,7 @@ export struct SnapshotsPage {
               Row({ space: 5 }) {
                 AppIcon({ kind: 'check', iconSize: 10, iconColor: Theme.lime })
                 Text('内存状态')
-                  .fontSize(8.5)
+                  .fontSize(10)
                   .fontColor(Theme.steelInk)
               }
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -652,9 +652,9 @@ export struct SnapshotsPage {
             }
           }
           Text((this.selected() as SnapshotInfo).kind === '完整'
-            ? '包含磁盘与 v86 内存状态；恢复后自动运行'
+            ? '包含磁盘与 v86 内存状态；恢复后自动运行。'
             : '冷快照不保存内存状态；恢复后从恢复的磁盘重新启动')
-            .fontSize(8.5)
+            .fontSize(10)
             .fontColor(Theme.steelInkMuted)
             .width('100%')
         }
@@ -739,19 +739,19 @@ export struct SnapshotsPage {
         .margin({ top: 10 })
       Row() {
         Text('冷快照')
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.muted)
         Blank()
         Text(Format.formatBytes(this.totalBytes))
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.muted)
       }
       .width('100%')
       .margin({ top: 8 })
       Text(this.items.length === 0
-        ? '停止虚拟机后可创建磁盘冷快照'
+        ? '停止实例后可创建磁盘冷快照'
         : '共 ' + this.items.length.toString() + ' 个快照，完整快照含内存状态')
-        .fontSize(9.5)
+        .fontSize(10)
         .fontColor(Theme.inkSoft)
         .width('100%')
         .margin({ top: 8 })
@@ -759,7 +759,7 @@ export struct SnapshotsPage {
       Row() {
         Column({ space: 2 }) {
           Text('保留策略')
-            .fontSize(9)
+            .fontSize(10)
             .fontColor(Theme.muted)
           Text('保留最近 5 个')
             .fontSize(10)
@@ -814,7 +814,7 @@ export struct SnapshotsPage {
         Row({ space: 14 }) {
           Column({ space: 5 }) {
             Text('较新')
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.muted)
             Text(this.compareNewName)
               .fontSize(14)
@@ -835,7 +835,7 @@ export struct SnapshotsPage {
 
           Column({ space: 5 }) {
             Text('较旧')
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.muted)
             Text(this.compareOldName)
               .fontSize(14)
@@ -874,7 +874,7 @@ export struct SnapshotsPage {
         .backgroundColor('#F3F6FA')
 
         Text('当前只比较时间、大小和快照类型，不对 overlay 做逐字节 diff。')
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.muted)
           .width('100%')
       }

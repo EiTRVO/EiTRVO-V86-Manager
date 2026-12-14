@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
 import { font, window } from '@kit.ArkUI';
 import { AppContext } from '../app/AppContext';
+import { PrivacyPolicy } from '../privacy/PrivacyPolicy';
 import { Theme } from '../theme/Theme';
 import { PageKind, NAV_ITEMS, NavItem } from '../ui/Navigation';
 import { WindowMetrics } from '../ui/WindowMetrics';
@@ -28,9 +30,13 @@ struct Index {
   @State private cutoutRight: number = 0;
   @State private cutoutTop: number = 0;
   @State private cutoutBottom: number = 0;
+  @State private privacyVisible: boolean = true;
+  @State private privacyBusy: boolean = false;
 
   private syncTimer: number = -1;
   private cutoutTimer: number = -1;
+  private privacyContext: common.UIAbilityContext | null = null;
+  private appInitialized: boolean = false;
 
   aboutToAppear(): void {
     try {
@@ -39,6 +45,41 @@ struct Index {
       // 字体注册失败时图标降级为空字形，不影响功能。
     }
     const context = getContext(this) as common.UIAbilityContext;
+    this.privacyContext = context;
+    this.checkPrivacyConsent();
+    this.scheduleCutoutRefresh();
+  }
+
+  private async checkPrivacyConsent(): Promise<void> {
+    const context = this.privacyContext;
+    if (context === null) {
+      this.privacyVisible = true;
+      return;
+    }
+    try {
+      const prefs = await preferences.getPreferences(context, { name: 'privacy' });
+      const accepted = await prefs.get('consent_version', '');
+      if (accepted === PrivacyPolicy.VERSION) {
+        this.privacyVisible = false;
+        this.initializeApp();
+      } else {
+        this.privacyVisible = true;
+      }
+    } catch (error) {
+      // 读取失败时按未同意处理，先展示隐私政策。
+      this.privacyVisible = true;
+    }
+  }
+
+  private initializeApp(): void {
+    if (this.appInitialized) {
+      return;
+    }
+    this.appInitialized = true;
+    const context = this.privacyContext;
+    if (context === null) {
+      return;
+    }
     AppContext.init(context).then(() => {
       this.initError = AppContext.initError;
       this.activeId = AppContext.activeId;
@@ -49,7 +90,36 @@ struct Index {
         this.activeId = AppContext.activeId;
       }
     }, 800);
-    this.scheduleCutoutRefresh();
+  }
+
+  private async agreePrivacy(): Promise<void> {
+    if (this.privacyBusy) {
+      return;
+    }
+    this.privacyBusy = true;
+    try {
+      const context = this.privacyContext;
+      if (context !== null) {
+        try {
+          const prefs = await preferences.getPreferences(context, { name: 'privacy' });
+          await prefs.put('consent_version', PrivacyPolicy.VERSION);
+          await prefs.flush();
+        } catch (error) {
+          // 本地偏好保存失败不阻断本次使用，下次启动会再次提示。
+        }
+      }
+      this.privacyVisible = false;
+      this.initializeApp();
+    } finally {
+      this.privacyBusy = false;
+    }
+  }
+
+  private declinePrivacy(): void {
+    const context = this.privacyContext;
+    if (context !== null) {
+      context.terminateSelf();
+    }
   }
 
   aboutToDisappear(): void {
@@ -178,7 +248,7 @@ private isShortPortrait(): boolean {
             iconColor: this.page === item.kind ? Theme.accent : Theme.muted
           })
           Text(item.label)
-            .fontSize(9.5)
+            .fontSize(10)
             .fontColor(this.page === item.kind ? Theme.accentDeep : Theme.muted)
         }
         .layoutWeight(1)
@@ -203,7 +273,7 @@ private isShortPortrait(): boolean {
           .width(32)
           .height(32)
           .objectFit(ImageFit.Contain)
-        Text('v86 manager')
+        Text('EiTRVO V86虚拟机')
           .fontSize(this.isCompact() ? 16 : 18)
           .fontColor(Theme.ink)
           .letterSpacing(-0.5)
@@ -216,7 +286,9 @@ private isShortPortrait(): boolean {
       }
 
       Row({ space: 8 }) {
-        this.addButton()
+        if (this.page !== PageKind.CREATE_VM) {
+          this.addButton()
+        }
       }
       .layoutWeight(1)
       .justifyContent(FlexAlign.End)
@@ -310,16 +382,88 @@ private isShortPortrait(): boolean {
   }
 
   @Builder
+  privacyOverlay() {
+    Stack() {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#B30B1729')
+
+      Column({ space: 14 }) {
+        Text('隐私政策')
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Theme.ink)
+          .width('100%')
+
+        Text('欢迎使用 EiTRVO V86虚拟机。请阅读下面的隐私政策，同意后即可继续使用。')
+          .fontSize(12)
+          .fontColor(Theme.muted)
+          .width('100%')
+
+        Scroll() {
+          Text(PrivacyPolicy.FULL)
+            .fontSize(12)
+            .lineHeight(20)
+            .fontColor(Theme.inkSoft)
+            .width('100%')
+            .padding({ bottom: 8 })
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .scrollBar(BarState.Auto)
+        .edgeEffect(EdgeEffect.Spring)
+        .align(Alignment.Top)
+
+        Row({ space: 10 }) {
+          Button('不同意并退出')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor(Theme.ink)
+            .backgroundColor(Theme.fieldBg)
+            .borderRadius(12)
+            .onClick(() => {
+              this.declinePrivacy();
+            })
+
+          Button(this.privacyBusy ? '处理中…' : '同意并继续')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor(Color.White)
+            .backgroundColor(Theme.accent)
+            .borderRadius(12)
+            .enabled(!this.privacyBusy)
+            .onClick(() => {
+              this.agreePrivacy();
+            })
+        }
+        .width('100%')
+      }
+      .width(this.isCompact() ? '92%' : 620)
+      .height('86%')
+      .padding({ left: 22, right: 22, top: 20, bottom: 18 })
+      .backgroundColor(Color.White)
+      .borderRadius(24)
+      .shadow({ radius: 28, color: '#330B1729', offsetX: 0, offsetY: 12 })
+    }
+    .width('100%')
+    .height('100%')
+    .alignContent(Alignment.Center)
+  }
+
+  @Builder
   loadingView() {
     Column({ space: 12 }) {
       Image($rawfile('app_logo.png'))
         .width(64)
         .height(64)
         .objectFit(ImageFit.Contain)
-      Text('v86 manager')
+      Text('EiTRVO V86虚拟机')
         .fontSize(22)
         .fontColor(Theme.ink)
-      Text('正在准备虚拟机数据…')
+      Text('正在准备实例数据…')
         .fontSize(12)
         .fontColor(Theme.muted)
       LoadingProgress()
@@ -354,32 +498,40 @@ private isShortPortrait(): boolean {
   }
 
   build() {
-    Column() {
-      if (!this.ready) {
-        this.loadingView()
-      } else if (this.initError.length > 0) {
-        this.errorView()
-      } else {
-        if (!this.consoleFullscreen) {
-          this.topBar()
-        }
-        this.pageHost()
-        if (!this.consoleFullscreen && !this.useTopNav()) {
-          Column() {
-            this.bottomNav()
+    Stack() {
+      Column() {
+        if (!this.ready) {
+          this.loadingView()
+        } else if (this.initError.length > 0) {
+          this.errorView()
+        } else {
+          if (!this.consoleFullscreen) {
+            this.topBar()
           }
-          .width('100%')
-          .padding({
-            left: 10 + this.cutoutLeft,
-            right: 10 + this.cutoutRight,
-            bottom: 8 + this.cutoutBottom
-          })
+          this.pageHost()
+          if (!this.consoleFullscreen && !this.useTopNav()) {
+            Column() {
+              this.bottomNav()
+            }
+            .width('100%')
+            .padding({
+              left: 10 + this.cutoutLeft,
+              right: 10 + this.cutoutRight,
+              bottom: 8 + this.cutoutBottom
+            })
+          }
         }
+      }
+      .width('100%')
+      .height('100%')
+      .linearGradient({ angle: 135, colors: Theme.pageGradient() })
+
+      if (this.privacyVisible) {
+        this.privacyOverlay()
       }
     }
     .width('100%')
     .height('100%')
-    .linearGradient({ angle: 135, colors: Theme.pageGradient() })
     .onAreaChange((oldValue: Area, newValue: Area) => {
       const width = Number(newValue.width);
       const height = Number(newValue.height);

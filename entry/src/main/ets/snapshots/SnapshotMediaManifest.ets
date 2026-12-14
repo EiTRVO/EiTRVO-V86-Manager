@@ -46,18 +46,18 @@ export class SnapshotMediaManifest {
       return '快照的介质清单损坏，拒绝恢复。';
     }
     if (expected.length !== record.disks.length) {
-      return '快照的设备数量与当前虚拟机不一致，拒绝恢复。';
+      return '快照的设备数量与当前实例不一致，拒绝恢复。';
     }
     for (let i = 0; i < expected.length; i++) {
       const saved = expected[i];
       const current = record.getDisk(saved.role);
       if (current === undefined || saved.basePath !== current.basePath ||
         saved.sizeBytes !== current.sizeBytes || saved.mediaType !== current.mediaType) {
-        return '快照的 ' + saved.role + ' 介质与当前虚拟机不一致，拒绝恢复。';
+        return '快照的 ' + saved.role + ' 介质与当前实例不一致，拒绝恢复。';
       }
       const hash = await SnapshotMediaManifest.sha256(current.basePath);
       if (hash.toLowerCase() !== saved.sha256.toLowerCase()) {
-        return '快照的 ' + saved.role + ' 介质与当前虚拟机不一致，拒绝恢复。';
+        return '快照的 ' + saved.role + ' 介质与当前实例不一致，拒绝恢复。';
       }
     }
     return null;

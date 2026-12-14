@@ -2,7 +2,7 @@
   "name": "entry",
   "version": "1.0.0",
   "modelVersion": "5.0.0",
-  "description": "V86 Manager entry module",
+  "description": "EiTRVO V86虚拟机 entry module",
   "main": "",
   "author": "",
   "license": "MIT",

@@ -21,7 +21,7 @@ export class NavItem {
 
 export const NAV_ITEMS: Array<NavItem> = [
   new NavItem(PageKind.DASHBOARD, '总览', 'layout-dashboard'),
-  new NavItem(PageKind.VIRTUAL_MACHINES, '虚拟机', 'server'),
+  new NavItem(PageKind.VIRTUAL_MACHINES, '实例', 'server'),
   new NavItem(PageKind.CONSOLE, '控制台', 'monitor-play'),
   new NavItem(PageKind.SNAPSHOTS, '快照', 'camera'),
   new NavItem(PageKind.SETTINGS, '设置', 'settings')

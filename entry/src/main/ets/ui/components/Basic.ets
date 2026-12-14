@@ -131,7 +131,7 @@ export struct StatusChip {
           .fill(this.textColor)
       }
       Text(this.text)
-        .fontSize(this.compact ? 9 : 10)
+        .fontSize(this.compact ? 10 : 11)
         .fontColor(this.textColor)
     }
     .padding({ left: this.compact ? 7 : 8, right: this.compact ? 7 : 8, top: 3, bottom: 3 })
@@ -189,7 +189,7 @@ export struct PageHeader {
   }
 }
 
-/** 分段进度条：用 Canvas 绘制圆角小段，段数随宽度自适应。 */
+/** 分段进度条：用 Canvas 绘制圆角小段，段数随宽度自适应。*/
 @Component
 export struct SegmentBar {
   @Prop @Watch('redraw') value: number = 0;
@@ -241,7 +241,7 @@ export struct SegmentBar {
   }
 }
 
-/** 平滑面积图；values 为逗号分隔的数值串（与桌面版一致）。 */
+/** 平滑面积图；values 为分号分隔的数值串（与桌面版一致）。*/
 @Component
 export struct Sparkline {
   @Prop @Watch('redraw') values: string = '';

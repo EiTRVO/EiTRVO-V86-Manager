@@ -83,7 +83,46 @@ export class MediaService {
     return uri;
   }
 
-  static async importToSandbox(uri: string, kind: MediaKind): Promise<string> {    const target = AppPaths.join(AppPaths.mediaRoot(),
+  /** 选择新 IMG 的保存位置；返回文件 URI，不复制已有文件。 */
+  static async pickNewDiskTarget(context: common.UIAbilityContext, suggestedName: string): Promise<string> {
+    const documentPicker = new picker.DocumentViewPicker(context);
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = [MediaService.normalizeDiskName(suggestedName)];
+    options.fileSuffixChoices = ['磁盘镜像|.img'];
+    let uris: Array<string> = [];
+    try {
+      uris = await documentPicker.save(options);
+    } catch (error) {
+      return '';
+    }
+    if (uris.length === 0) {
+      return '';
+    }
+    return uris[0];
+  }
+
+  /** 在用户选择的 URI 位置创建指定大小的空白 IMG，并持久化访问权限。 */
+  static async createBlankDiskAtUri(uri: string, sizeMb: number): Promise<void> {
+    const sizeBytes = sizeMb * 1024 * 1024;
+    const file = fs.openSync(uri, fs.OpenMode.READ_WRITE);
+    try {
+      fs.truncateSync(file.fd, sizeBytes);
+      fs.fsyncSync(file.fd);
+    } finally {
+      fs.closeSync(file);
+    }
+    try {
+      await fileShare.persistPermission([{
+        uri: uri,
+        operationMode: fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE
+      }]);
+    } catch (permissionError) {
+      throw new Error('无法持久化访问所选 IMG，请重新选择保存位置。');
+    }
+  }
+
+  static async importToSandbox(uri: string, kind: MediaKind): Promise<string> {
+    const target = AppPaths.join(AppPaths.mediaRoot(),
       util.generateRandomUUID(false).substring(0, 8) + '-' + FileUtil.basename(uri));
     FileUtil.ensureParent(target);
     FileUtil.deleteFile(target);

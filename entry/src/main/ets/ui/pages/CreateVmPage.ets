@@ -30,11 +30,14 @@ export struct CreateVmPage {
   @State private floppyPath: string = '';
   @State private isoPath: string = '';
   @State private hdaPath: string = '';
+  @State private newDiskUri: string = '';
+  @State private addFirstDisk: boolean = true;
   @State private memoryIndex: number = 1;
   @State private diskSizeIndex: number = 0;
   @State private secondDiskSizeIndex: number = 0;
   @State private diskName: string = 'disk.img';
   @State private secondDiskName: string = 'disk1.img';
+  @State private secondDiskUri: string = '';
   @State private secondDisk: boolean = false;
   @State private bootIndex: number = 0;
   @State private networkOn: boolean = false;
@@ -72,6 +75,8 @@ export struct CreateVmPage {
         // 持久化授权失效时仍尝试当前会话访问。
       }
       this.hdaPath = entry.uri;
+      this.newDiskUri = '';
+      this.addFirstDisk = true;
       this.portableHda = true;
       this.statusText = '便携模式：直接读写外部 IMG（' + entry.name + '）';
     } catch (error) {
@@ -138,7 +143,9 @@ export struct CreateVmPage {
 
   private bootImageLabel(): string {
     if (this.bootOrder() === 'hd') {
-      return this.hdaPath.length > 0 ? FileUtil.basename(this.hdaPath) : '新建磁盘';
+      return this.hdaPath.length > 0
+        ? FileUtil.basename(this.hdaPath)
+        : (this.addFirstDisk ? '新建磁盘' : '未添加');
     }
     if (this.bootOrder() === 'cd') {
       return this.isoPath.length > 0 ? FileUtil.basename(this.isoPath) : '未选择';
@@ -197,6 +204,8 @@ export struct CreateVmPage {
       const uri = await MediaService.pickExternal(context, MediaKind.DISK);
       if (uri.length > 0) {
         this.hdaPath = uri;
+        this.newDiskUri = '';
+        this.addFirstDisk = true;
         this.portableHda = true;
         // 记录到列表，App 重启后可恢复持久化 URI 权限。
         const sizeMb = Math.max(1, Math.floor(FileUtil.size(uri) / (1024 * 1024)));
@@ -211,63 +220,115 @@ export struct CreateVmPage {
     }
   }
 
+  private showValidation(message: string): void {
+    AlertDialog.show({
+      title: '无法创建实例',
+      message: message,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      confirm: {
+        value: '知道了',
+        action: () => {
+        }
+      }
+    });
+  }
+
+  private async pickNewDiskTarget(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const uri = await MediaService.pickNewDiskTarget(context,
+        MediaService.normalizeDiskName(this.diskName));
+      if (uri.length > 0) {
+        this.newDiskUri = uri;
+        this.diskName = FileUtil.basename(uri);
+        this.statusText = '新硬盘将创建到：' + this.diskName;
+      }
+    } catch (error) {
+      this.showValidation('选择保存位置失败：' + AppContext.messageOf(error as Object));
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async pickSecondDiskTarget(): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const uri = await MediaService.pickNewDiskTarget(context,
+        MediaService.normalizeDiskName(this.secondDiskName));
+      if (uri.length > 0) {
+        this.secondDiskUri = uri;
+        this.secondDiskName = FileUtil.basename(uri);
+        this.statusText = '第二块硬盘将创建到：' + this.secondDiskName;
+      }
+    } catch (error) {
+      this.showValidation('选择第二块硬盘保存位置失败：' + AppContext.messageOf(error as Object));
+    } finally {
+      this.busy = false;
+    }
+  }
+
   private async createVm(): Promise<void> {
     if (this.busy) {
       return;
     }
     const name = this.nameText.trim();
     if (name.length === 0) {
-      this.statusText = '请输入虚拟机名称。';
+      this.showValidation('请输入实例名称。');
       return;
     }
     if (this.floppyPath.length === 0 && this.isoPath.length === 0 && this.hdaPath.length === 0) {
-      this.statusText = '请至少选择一个软盘、ISO 或硬盘 IMG 镜像。';
+      this.showValidation('请至少选择一个软盘、ISO 或硬盘 IMG 镜像。');
       return;
     }
     if (this.floppyPath.length > 0 && !FileUtil.exists(this.floppyPath)) {
-      this.statusText = '软盘镜像不存在，无法创建虚拟机。';
+      this.showValidation('软盘镜像不存在，无法创建实例。');
       return;
     }
     if (this.isoPath.length > 0 && !FileUtil.exists(this.isoPath)) {
-      this.statusText = 'ISO 镜像不存在，无法创建虚拟机。';
+      this.showValidation('ISO 镜像不存在，无法创建实例。');
       return;
     }
     if (this.hdaPath.length > 0 && !this.portableHda && !FileUtil.exists(this.hdaPath)) {
-      this.statusText = '硬盘镜像不存在，无法创建虚拟机。';
+      this.showValidation('硬盘镜像不存在，无法创建实例。');
+      return;
+    }
+    if (this.hdaPath.length === 0 && this.addFirstDisk && this.newDiskUri.length === 0) {
+      this.showValidation('请为第一块硬盘选择保存位置。');
+      return;
+    }
+    if (this.secondDisk && this.secondDiskUri.length === 0) {
+      this.showValidation('请为第二块硬盘选择保存位置。');
       return;
     }
     this.busy = true;
     let createdId = '';
-    let temporaryDisk = '';
     try {
       const useExistingHda = this.hdaPath.length > 0;
+      const addNewHda = !useExistingHda && this.addFirstDisk;
       const diskMb = this.diskMb();
       const diskName = MediaService.normalizeDiskName(this.diskName);
       let hdaForCreate = this.hdaPath;
-      if (!useExistingHda) {
-        temporaryDisk = AppPaths.join(AppPaths.vmsRoot(),
-          '.create-' + Date.now().toString() + '.img');
-        this.statusText = '正在生成磁盘镜像…';
-        MediaService.createBlankDisk(AppPaths.vmsRoot(), FileUtil.basename(temporaryDisk), diskMb);
-        hdaForCreate = temporaryDisk;
+      if (addNewHda) {
+        this.statusText = '正在创建磁盘镜像…';
+        await MediaService.createBlankDiskAtUri(this.newDiskUri, diskMb);
+        hdaForCreate = this.newDiskUri;
       }
-      this.statusText = '正在创建虚拟机…';
+      this.statusText = '正在创建实例…';
       const repository = AppContext.requireRepository();
       const record = await repository.create(name,
         this.floppyPath.length > 0 ? this.floppyPath : '',
         '',
         hdaForCreate);
       createdId = record.id;
-
-      if (!useExistingHda) {
-        const finalPath = AppPaths.join(AppPaths.vmRoot(record.id), diskName);
-        FileUtil.move(temporaryDisk, finalPath);
-        temporaryDisk = '';
-        const hda = record.getDisk('hda');
-        if (hda !== undefined) {
-          await repository.setDisk(record.id, hda.copyWith(finalPath, diskMb * 1024 * 1024));
-        }
-      }
 
       if (this.isoPath.length > 0) {
         await repository.setDisk(record.id, new VmDisk('cdrom', this.isoPath, '',
@@ -276,34 +337,35 @@ export struct CreateVmPage {
 
       if (this.secondDisk) {
         const secondName = MediaService.normalizeDiskName(this.secondDiskName);
-        if (!useExistingHda && secondName === diskName) {
+        if (addNewHda && secondName === diskName) {
           throw new Error('第二块硬盘不能和第一块使用相同文件名。');
         }
         const secondMb = this.secondDiskMb();
-        const secondPath = AppPaths.join(AppPaths.vmRoot(record.id), secondName);
-        MediaService.createBlankDisk(AppPaths.vmRoot(record.id), secondName, secondMb);
-        await repository.setDisk(record.id, new VmDisk('hdb', secondPath,
+        await MediaService.createBlankDiskAtUri(this.secondDiskUri, secondMb);
+        await repository.setDisk(record.id, new VmDisk('hdb', this.secondDiskUri,
           AppPaths.hdbOverlayPath(record.id), secondMb * 1024 * 1024));
       }
 
       await repository.updateConfig(record.id, this.bootOrder(), this.networkOn, false,
-        this.memoryMb(), this.portableHda);
+        this.memoryMb(), this.portableHda || addNewHda);
       const updated = await repository.get(record.id);
       if (updated !== null) {
         await AppContext.activate(updated);
       }
-      this.statusText = '虚拟机已创建。';
+      this.statusText = '实例已创建。';
       this.nameText = '';
       this.floppyPath = '';
       this.isoPath = '';
       this.hdaPath = '';
+      this.newDiskUri = '';
+      this.addFirstDisk = true;
       this.secondDisk = false;
+      this.secondDiskUri = '';
       this.onNavigate(this.openConsole ? PageKind.CONSOLE : PageKind.VIRTUAL_MACHINES);
     } catch (error) {
-      this.statusText = '创建失败：' + AppContext.messageOf(error as Object);
-      if (temporaryDisk.length > 0) {
-        FileUtil.deleteFile(temporaryDisk);
-      }
+      const message = AppContext.messageOf(error as Object);
+      this.statusText = '创建失败' + message;
+      this.showValidation('创建失败' + message);
       if (createdId.length > 0) {
         FileUtil.deleteDir(AppPaths.vmRoot(createdId));
         await AppContext.requireRepository().delete(createdId);
@@ -321,7 +383,7 @@ export struct CreateVmPage {
   headerActions() {
     Row({ space: 8 }) {
       PillButton({
-        label: this.busy ? '创建中…' : '创建虚拟机',
+        label: this.busy ? '创建中…' : '创建实例',
         icon: 'plus',
         tone: ButtonTone.PRIMARY,
         active: !this.busy,
@@ -366,6 +428,9 @@ export struct CreateVmPage {
     if (kind === 2) {
       if (this.hdaPath.length > 0) {
         return FileUtil.basename(this.hdaPath) + ' · ' + Format.formatBytes(FileUtil.size(this.hdaPath));
+      }
+      if (!this.addFirstDisk) {
+        return this.secondDisk ? Format.formatMemory(this.secondDiskMb()) : '未添加';
       }
       return Format.formatMemory(this.diskMb()) +
         (this.secondDisk ? ' + ' + Format.formatMemory(this.secondDiskMb()) : '');
@@ -453,11 +518,9 @@ export struct CreateVmPage {
   }
 
   @Builder
-  formCard() {
-    Column() {
-      Scroll() {
+  formFields() {
         Column({ space: 12 }) {
-          this.fieldLabel('虚拟机名称')
+          this.fieldLabel('实例名称')
           TextInput({ placeholder: '例如：Windows 3.1', text: this.nameText })
             .height(42)
             .fontSize(14)
@@ -516,7 +579,7 @@ export struct CreateVmPage {
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                     Text(Format.formatMemory(entry.sizeMb))
-                      .fontSize(9.5)
+                      .fontSize(10)
                       .fontColor(Theme.muted)
                   }
                   .alignItems(HorizontalAlign.Start)
@@ -566,6 +629,45 @@ export struct CreateVmPage {
             .width('100%')
 
           Row({ space: 12 }) {
+            Row({ space: 8 }) {
+              Toggle({ type: ToggleType.Switch,
+                isOn: this.hdaPath.length > 0 ? true : this.addFirstDisk })
+                .enabled(this.hdaPath.length === 0)
+                .onChange((isOn: boolean) => {
+                  this.addFirstDisk = isOn;
+                  if (!isOn) {
+                    this.newDiskUri = '';
+                    this.secondDisk = false;
+                  }
+                })
+              Text('添加第一块硬盘')
+                .fontSize(12.5)
+                .fontColor(Theme.ink)
+            }
+            .layoutWeight(1)
+            .height(32)
+            .alignItems(VerticalAlign.Center)
+
+            Row({ space: 8 }) {
+              Toggle({ type: ToggleType.Switch, isOn: this.secondDisk })
+                .enabled(this.hdaPath.length > 0 || this.addFirstDisk)
+                .onChange((isOn: boolean) => {
+                  this.secondDisk = isOn;
+                })
+              Text('添加第二块硬盘')
+                .fontSize(12.5)
+                .fontColor(Theme.ink)
+            }
+            .layoutWeight(1)
+            .height(32)
+            .alignItems(VerticalAlign.Center)
+          }
+          .width('100%')
+          .height(32)
+          .alignItems(VerticalAlign.Center)
+
+          if (this.hdaPath.length > 0 || this.addFirstDisk) {
+            Row({ space: 12 }) {
             Column({ space: 6 }) {
               if (this.hdaPath.length > 0) {
                 this.fieldLabel('第一块硬盘（已有镜像）')
@@ -605,26 +707,33 @@ export struct CreateVmPage {
                   .onChange((value: string) => {
                     this.diskName = value;
                   })
-                Text('默认生成在虚拟机项目目录')
+                this.fieldLabel('保存位置')
+                Text(this.newDiskUri.length > 0
+                  ? '指定位置：' + FileUtil.basename(this.newDiskUri)
+                  : '请选择保存位置')
                   .fontSize(10)
                   .fontColor(Theme.muted)
                   .width('100%')
+                Row({ space: 6 }) {
+                  PillButton({
+                    label: this.newDiskUri.length > 0 ? '更换位置' : '选择保存位置',
+                    tone: ButtonTone.GHOST,
+                    compact: true,
+                    active: !this.busy,
+                    onTap: () => {
+                      this.pickNewDiskTarget();
+                    }
+                  })
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
               }
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
 
             Column({ space: 6 }) {
-              Row({ space: 6 }) {
-                Toggle({ type: ToggleType.Switch, isOn: this.secondDisk })
-                  .onChange((isOn: boolean) => {
-                    this.secondDisk = isOn;
-                  })
-                Text('添加第二块硬盘')
-                  .fontSize(11.5)
-                  .fontColor(Theme.ink)
-              }
-              .width('100%')
+              this.fieldLabel('第二块硬盘（可选，创建独立 IMG）')
               Select([{ value: '512 MB' }, { value: '1 GB' }, { value: '2 GB' },
                 { value: '5 GB' }, { value: '10 GB' }, { value: '20 GB' }])
                 .selected(this.secondDiskSizeIndex)
@@ -645,11 +754,32 @@ export struct CreateVmPage {
                 .onChange((value: string) => {
                   this.secondDiskName = value;
                 })
+              this.fieldLabel('保存位置')
+              Text(this.secondDiskUri.length > 0
+                ? '指定位置：' + FileUtil.basename(this.secondDiskUri)
+                : '请选择保存位置')
+                .fontSize(10)
+                .fontColor(Theme.muted)
+                .width('100%')
+              Row({ space: 6 }) {
+                PillButton({
+                  label: this.secondDiskUri.length > 0 ? '更换位置' : '选择保存位置',
+                  tone: ButtonTone.GHOST,
+                  compact: true,
+                  active: this.secondDisk && !this.busy,
+                  onTap: () => {
+                    this.pickSecondDiskTarget();
+                  }
+                })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
             }
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
           }
           .width('100%')
+          }
 
           Divider().strokeWidth(1).color(Theme.line)
 
@@ -688,25 +818,50 @@ export struct CreateVmPage {
         }
         .width('100%')
         .padding({ bottom: 8 })
-      }
-      .layoutWeight(1)
-      .scrollBar(BarState.Auto)
-      .edgeEffect(EdgeEffect.Spring)
+  }
 
+  @Builder
+  statusLine() {
       Text(this.statusText)
         .fontSize(10.5)
         .fontColor(this.statusText.startsWith('创建失败') ? Theme.danger : Theme.muted)
         .width('100%')
         .margin({ top: 8 })
+  }
+
+  @Builder
+  formCard() {
+    if (this.wideLayout()) {
+      Column() {
+        Scroll() {
+          this.formFields()
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Auto)
+        .edgeEffect(EdgeEffect.Spring)
+
+        this.statusLine()
+      }
+      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+      .borderRadius(24)
+      .linearGradient({ angle: 135, colors: Theme.cardGradient() })
+      .border({ width: 1, color: Theme.glassBorder })
+      .shadow({ radius: 22, color: '#0F1B3340', offsetX: 0, offsetY: 10 })
+      .layoutWeight(1)
+      .width('100%')
+      .height(620)
+    } else {
+      Column() {
+        this.formFields()
+        this.statusLine()
+      }
+      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+      .borderRadius(24)
+      .linearGradient({ angle: 135, colors: Theme.cardGradient() })
+      .border({ width: 1, color: Theme.glassBorder })
+      .shadow({ radius: 22, color: '#0F1B3340', offsetX: 0, offsetY: 10 })
+      .width('100%')
     }
-    .padding({ left: 20, right: 20, top: 16, bottom: 12 })
-    .borderRadius(24)
-    .linearGradient({ angle: 135, colors: Theme.cardGradient() })
-    .border({ width: 1, color: Theme.glassBorder })
-    .shadow({ radius: 22, color: '#0F1B3340', offsetX: 0, offsetY: 10 })
-    .layoutWeight(this.wideLayout() ? 1 : 0)
-    .width('100%')
-    .height(this.wideLayout() ? 620 : (this.shortScreen ? 560 : 720))
   }
 
   @Builder
@@ -732,7 +887,7 @@ export struct CreateVmPage {
     Column({ space: 5 }) {
       Row({ space: 6 }) {
         AppIcon({ kind: 'memory-stick', iconSize: 14, iconColor: Theme.inkSoft })
-        Text('内存（16 MB – 2 GB）')
+        Text('内存')
           .fontSize(11.5)
           .fontColor(Theme.muted)
       }
@@ -799,7 +954,7 @@ export struct CreateVmPage {
         .fontSize(18)
         .fontColor(Theme.onDark)
         .width('100%')
-      Text(this.nameText.trim().length === 0 ? '未命名虚拟机' : this.nameText.trim())
+      Text(this.nameText.trim().length === 0 ? '未命名实例' : this.nameText.trim())
         .fontSize(24)
         .fontColor(Theme.onDark)
         .letterSpacing(-0.4)
@@ -833,7 +988,7 @@ export struct CreateVmPage {
         Row({ space: 8 }) {
           Column() {
             PageHeader({
-              title: '新建虚拟机',
+              title: '新建实例',
               compact: this.compact,
               showBack: true,
               onBack: () => this.onNavigate(PageKind.VIRTUAL_MACHINES)

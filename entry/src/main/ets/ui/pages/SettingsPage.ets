@@ -4,6 +4,7 @@ import { promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { fileIo as fs, fileShare, picker } from '@kit.CoreFileKit';
 import { AppContext } from '../../app/AppContext';
+import { PrivacyPolicy } from '../../privacy/PrivacyPolicy';
 import { AppPaths } from '../../storage/AppPaths';
 import { FileUtil } from '../../storage/FileUtil';
 import { StorageStats } from '../StorageStats';
@@ -52,7 +53,7 @@ class DiskEntry {
 
 const LICENSES: Array<LicenseItem> = [
   new LicenseItem('v86', 'BSD-2-Clause', 'v86-BSD-2-Clause.txt', '',
-    'v86 是 Fabian Hemmer 等贡献者的 x86 模拟器，采用 BSD 2-Clause 许可。'),
+    'v86 是 Fabian Hemmer 等贡献者开发的 x86 模拟器，采用 BSD 2-Clause 许可。'),
   new LicenseItem('SeaBIOS', 'LGPL-3.0', 'SeaBIOS-LGPL-3.0.txt', '',
     'seabios.bin 与 vgabios.bin 来自 SeaBIOS rel-1.16.2，采用 LGPL-3.0 许可。'),
   new LicenseItem('HarmonyOS Sans', 'HarmonyOS Sans Fonts License', 'HarmonyOS-Sans-License.txt',
@@ -62,8 +63,8 @@ const LICENSES: Array<LicenseItem> = [
     'Lucide 图标采用 ISC 许可；本项目仅使用图标字形。'),
   new LicenseItem('ArkTS / ArkUI', 'HarmonyOS SDK License', '', '',
     'ArkTS、ArkUI、ArkWeb、RDB 等能力由 HarmonyOS SDK 提供，使用时遵循 HarmonyOS SDK 许可协议。'),
-  new LicenseItem('v86 Manager', 'MIT', 'MIT.txt', '',
-    'MIT License\n\nCopyright (c) 2026 V86 Manager contributors\n\n' +
+  new LicenseItem('EiTRVO V86虚拟机', 'MIT', 'MIT.txt', '',
+    'MIT License\n\nCopyright (c) 2026 EiTRVO V86虚拟机 contributors\n\n' +
     'Permission is hereby granted, free of charge, to any person obtaining a copy\n' +
     'of this software and associated documentation files (the "Software"), to deal\n' +
     'in the Software without restriction, including without limitation the rights\n' +
@@ -93,12 +94,13 @@ export struct SettingsPage {
   @State private databasePath: string = '';
   @State private vmsPath: string = '';
   @State private dataRootPath: string = '';
-  @State private databaseSize: string = '—';
-  @State private vmSize: string = '—';
-  @State private snapshotText: string = '—';
-  @State private totalSize: string = '—';
-  @State private statusText: string = '设置页只展示本机数据；不会修改虚拟机。';
+@State private databaseSize: string = '—';
+@State private vmSize: string = '—';
+@State private snapshotText: string = '—';
+@State private totalSize: string = '—';
+  @State private statusText: string = '设置页只展示本机数据；不会修改实例。';
   @State private licenseVisible: boolean = false;
+  @State private privacyVisible: boolean = false;
   @State private licenseIndex: number = 0;
   @State private licenseTitle: string = '';
   @State private licenseMeta: string = '';
@@ -106,7 +108,7 @@ export struct SettingsPage {
   @State private diskItems: Array<DiskEntry> = [];
   @State private externalSizeIndex: number = 3;
   @State private externalBusy: boolean = false;
-  @State private externalStatus: string = '在本地文件夹创建空白 raw IMG；创建后可在新建虚拟机时选择它。';
+  @State private externalStatus: string = '在本地文件夹创建空白 raw IMG；创建后可在新建实例时选择它。';
 
   private readonly externalSizes: Array<number> = [64, 128, 256, 512, 1024, 2048, 4096];
 
@@ -190,7 +192,7 @@ export struct SettingsPage {
 
   private confirmDeleteDisk(item: DiskEntry): void {
     if (item.usage.length > 0) {
-      this.statusText = '镜像正在被虚拟机使用：' + item.usage + '；请先删除对应虚拟机。';
+      this.statusText = '镜像正在被实例使用：' + item.usage + '；请先删除对应实例。';
       return;
     }
     AlertDialog.show({
@@ -275,7 +277,7 @@ export struct SettingsPage {
       ExternalImageStore.add(new ExternalImageEntry('v86-' + sizeMb.toString() + 'MB.img', uri, sizeMb));
       promptAction.showToast({ message: '镜像已创建' });
     } catch (error) {
-      this.externalStatus = '创建失败：' + AppContext.messageOf(error as Object);
+      this.externalStatus = '创建失败' + AppContext.messageOf(error as Object);
     } finally {
       this.externalBusy = false;
     }
@@ -288,7 +290,7 @@ export struct SettingsPage {
       this.statusText = '已复制' + label + '：' + text;
       promptAction.showToast({ message: '已复制' + label });
     } catch (error) {
-      this.statusText = '复制失败。';
+      this.statusText = '复制失败';
     }
   }
 
@@ -321,7 +323,7 @@ export struct SettingsPage {
     if (kind === 0) {
       return '数据库文件';
     }
-    return kind === 1 ? '虚拟机数据目录' : '配置目录';
+    return kind === 1 ? '实例数据目录' : '配置目录';
   }
 
   private pathValue(kind: number): string {
@@ -335,7 +337,7 @@ export struct SettingsPage {
     if (kind === 0) {
       return '数据库路径';
     }
-    return kind === 1 ? '虚拟机目录' : '配置目录';
+    return kind === 1 ? '实例目录' : '配置目录';
   }
 
   @Builder
@@ -348,7 +350,7 @@ export struct SettingsPage {
         Text(this.pathValue(kind))
           .fontSize(11)
           .fontColor(Theme.muted)
-          .maxLines(2)
+          .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
@@ -398,7 +400,7 @@ export struct SettingsPage {
     .border({ width: 1, color: Theme.glassBorder })
     .layoutWeight(1)
     .width('100%')
-    .height(this.wideLayout() ? 400 : 420)
+    .constraintSize({ minHeight: this.wideLayout() ? 400 : 420 })
   }
 
   @Builder
@@ -419,7 +421,7 @@ export struct SettingsPage {
 
       Divider().strokeWidth(1).color(Theme.line).margin({ top: 12, bottom: 10 })
 
-      KeyValueRow({ label: '虚拟机数据', valueText: this.vmSize, valueSize: 14, valueColor: Theme.ink })
+      KeyValueRow({ label: '实例数据', valueText: this.vmSize, valueSize: 14, valueColor: Theme.ink })
         .margin({ bottom: 10 })
       KeyValueRow({ label: '数据库文件', valueText: this.databaseSize, valueSize: 14, valueColor: Theme.ink })
         .margin({ bottom: 10 })
@@ -442,7 +444,7 @@ export struct SettingsPage {
     .border({ width: 1, color: Theme.glassBorder })
     .layoutWeight(1)
     .width('100%')
-    .height(this.wideLayout() ? 400 : 340)
+    .constraintSize({ minHeight: this.wideLayout() ? 400 : 340 })
   }
 
   @Builder
@@ -456,7 +458,7 @@ export struct SettingsPage {
       }
       .width('100%')
 
-      Text('在本地文件夹创建空白 raw IMG；创建时选择大小和保存位置，之后可在新建虚拟机时导入。')
+      Text('在本地文件夹创建空白 raw IMG；创建时选择大小和保存位置，之后可在新建实例时导入。')
         .fontSize(12)
         .fontColor(Theme.muted)
         .width('100%')
@@ -524,7 +526,7 @@ export struct SettingsPage {
       }
       .width('100%')
 
-      Text('删除不再使用的本地 IMG；被虚拟机占用的镜像需先在「虚拟机 → 配置」里删除虚拟机。')
+      Text('删除不再使用的本地 IMG；被实例占用的镜像需先在「实例 → 配置」里删除实例。')
         .fontSize(12)
         .fontColor(Theme.muted)
         .width('100%')
@@ -599,7 +601,7 @@ export struct SettingsPage {
           .backgroundColor(Theme.charcoalSoft)
           .padding(5)
         Column({ space: 5 }) {
-          Text('适用于鸿蒙®操作系统的V86 Manager')
+          Text('适用于鸿蒙®操作系统的EiTRVO V86虚拟机')
             .fontSize(17)
             .fontColor(Theme.onDark)
             .maxLines(2)
@@ -622,8 +624,16 @@ export struct SettingsPage {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      Row() {
+      Row({ space: 8 }) {
         Blank()
+        PillButton({
+          label: '隐私政策',
+          tone: ButtonTone.STEEL,
+          compact: true,
+          onTap: () => {
+            this.privacyVisible = true;
+          }
+        })
         PillButton({
           label: '查看开源协议',
           tone: ButtonTone.STEEL,
@@ -705,7 +715,7 @@ export struct SettingsPage {
                   .fontSize(12)
                   .fontColor(index === this.licenseIndex ? Theme.accentDeep : Theme.ink)
                 Text(item.license)
-                  .fontSize(9)
+                  .fontSize(10)
                   .fontColor(Theme.muted)
               }
               .alignItems(HorizontalAlign.Start)
@@ -760,6 +770,53 @@ export struct SettingsPage {
     .shadow({ radius: 30, color: '#33000000', offsetX: 0, offsetY: 14 })
   }
 
+  @Builder
+  privacyOverlay() {
+    Column() {
+      Row() {
+        Column({ space: 3 }) {
+          Text('隐私政策')
+            .fontSize(20)
+            .fontColor(Theme.ink)
+          Text('EiTRVO V86虚拟机 个人信息保护说明')
+            .fontSize(11)
+            .fontColor(Theme.muted)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        CircleButton({
+          icon: 'x',
+          buttonSize: 32,
+          onTap: () => {
+            this.privacyVisible = false;
+          }
+        })
+      }
+      .width('100%')
+
+      Scroll() {
+        Text(PrivacyPolicy.FULL)
+          .fontSize(12)
+          .fontColor(Theme.inkSoft)
+          .lineHeight(20)
+          .width('100%')
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .margin({ top: 14 })
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
+      .align(Alignment.Top)
+    }
+    .width(this.compact ? '94%' : 760)
+    .height(this.compact ? '82%' : 560)
+    .padding(22)
+    .borderRadius(24)
+    .linearGradient({ angle: 135, colors: Theme.cardGradient() })
+    .border({ width: 1, color: Theme.glassBorder })
+    .shadow({ radius: 30, color: '#33000000', offsetX: 0, offsetY: 14 })
+  }
+
   build() {
     Stack() {
       Scroll() {
@@ -778,7 +835,7 @@ export struct SettingsPage {
               this.storageCard()
             }
             .width('100%')
-            .height(400)
+            .constraintSize({ minHeight: 400 })
             .alignItems(VerticalAlign.Top)
           }
 
@@ -799,6 +856,17 @@ export struct SettingsPage {
       if (this.licenseVisible) {
         Column() {
           this.licensesOverlay()
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor('#990B1B33')
+      }
+
+      if (this.privacyVisible) {
+        Column() {
+          this.privacyOverlay()
         }
         .width('100%')
         .height('100%')

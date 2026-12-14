@@ -5,7 +5,7 @@ import { VmRepository } from '../storage/VmRepository';
 import { SnapshotMediaManifest } from './SnapshotMediaManifest';
 
 /**
- * V1 冷快照：要求虚拟机处于停止状态，复制 overlay + 可选 machine.state。
+ * V1 冷快照：要求实例处于停止状态，复制 overlay + 可选 machine.state。
  * 完整快照 = overlay + state + 介质清单；冷快照 = 仅 overlay。
  */
 export class SnapshotService {
@@ -17,7 +17,7 @@ export class SnapshotService {
 
   async create(record: VmRecord, session: VmSession, name: string): Promise<VmSnapshot> {
     if (session.state !== VmSessionState.STOPPED) {
-      throw new Error('请先停止虚拟机，再创建冷快照。');
+      throw new Error('请先停止实例，再创建冷快照。');
     }
     const id = VmRepository.newId();
     const directory = AppPaths.snapshotRoot(record.id, id);
@@ -73,7 +73,7 @@ export class SnapshotService {
     }
     if (snapshot.bootOrder !== record.bootOrder || snapshot.ne2000 !== record.ne2000 ||
       snapshot.acpi !== record.acpi || snapshot.memoryMb !== record.memoryMb) {
-      throw new Error('快照的启动顺序、内存或设备配置与当前虚拟机不一致，拒绝恢复。');
+      throw new Error('快照的启动顺序、内存或设备配置与当前实例不一致，拒绝恢复。');
     }
     const mediaError = await SnapshotMediaManifest.validate(snapshot.mediaJson, record);
     if (mediaError !== null) {

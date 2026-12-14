@@ -14,7 +14,7 @@ interface Ne2000Config {
 }
 
 /**
- * RDB(SQLite) 虚拟机目录。表结构与桌面版一致：
+ * RDB(SQLite) 实例目录。表结构与桌面版一致：
  * vms / disks / snapshots，时间以 ISO-8601 字符串存储。
  */
 export class VmRepository {

@@ -38,13 +38,13 @@ export struct DashboardPage {
   @State private runtimeHours: string = '0';
   @State private dateText: string = '';
   @State private cpuValues: string = '';
-  @State private selectedUptime: string = '—';
+@State private selectedUptime: string = '—';
   @State private storage: StorageStats = new StorageStats();
   @State private storageValue: string = '0';
   @State private storageUnit: string = 'KB';
   @State private storageTotalText: string = '0 KB';
-  @State private vmSizeText: string = '—';
-  @State private snapshotSizeText: string = '—';
+@State private vmSizeText: string = '—';
+@State private snapshotSizeText: string = '—';
   @State private storageSummary: string = '';
   @State private errorText: string = '';
 
@@ -205,7 +205,7 @@ export struct DashboardPage {
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     try {
       await pasteboard.getSystemPasteboard().setData(data);
-      promptAction.showToast({ message: '已复制虚拟机配置' });
+      promptAction.showToast({ message: '已复制实例配置' });
     } catch (error) {
       promptAction.showToast({ message: '复制失败' });
     }
@@ -276,7 +276,7 @@ export struct DashboardPage {
 
   private statLabel(kind: number): string {
     if (kind === 0) {
-      return '运行中的虚拟机';
+      return '运行中的实例';
     }
     return kind === 1 ? '已分配内存' : '累计运行时长';
   }
@@ -370,13 +370,13 @@ export struct DashboardPage {
       .margin({ top: 10 })
 
       Row() {
-        Text(this.runningCount.toString() + ' 台虚拟机共享 ' +
+        Text(this.runningCount.toString() + ' 台实例共享 ' +
           Format.formatMemory(this.runningMemoryMb) + ' 内存')
           .fontSize(11)
           .fontColor(Theme.muted)
           .layoutWeight(1)
         PillButton({
-          label: '全部虚拟机',
+          label: '全部实例',
           icon: 'arrow-up-right',
           tone: ButtonTone.DARK,
           compact: true,
@@ -481,7 +481,7 @@ export struct DashboardPage {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(info.id)
-          .fontSize(9)
+          .fontSize(10)
           .fontColor(Theme.onDarkFaint)
       }
       .alignItems(HorizontalAlign.Start)
@@ -529,7 +529,7 @@ export struct DashboardPage {
   recentCard() {
     Column() {
       Row({ space: 10 }) {
-        Text('最近的虚拟机')
+        Text('最近的实例')
           .fontSize(16)
           .fontColor(Theme.onDark)
         Text(this.infos.length.toString() + ' 台')
@@ -597,7 +597,7 @@ export struct DashboardPage {
         .fontColor(Theme.steelInk)
         .maxLines(1)
       Text(this.selectedStatLabel(kind))
-        .fontSize(9)
+        .fontSize(10)
         .fontColor(Theme.steelInkMuted)
     }
     .alignItems(HorizontalAlign.Start)
@@ -611,7 +611,7 @@ export struct DashboardPage {
   detailCard() {
     Column() {
       Row() {
-        Text('当前选中虚拟机')
+        Text('当前选中实例')
           .fontSize(11)
           .fontColor(Theme.steelInkMuted)
         Blank()
@@ -691,13 +691,13 @@ export struct DashboardPage {
           Row({ space: 5 }) {
             AppIcon({ kind: 'camera', iconSize: 12, iconColor: Theme.steelInkMuted })
             Text('快照 ' + (this.selected() as VmInfo).snapshotCount.toString() + ' 个')
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.steelInkMuted)
           }
           Row({ space: 5 }) {
             AppIcon({ kind: 'hard-drive', iconSize: 12, iconColor: Theme.steelInkMuted })
             Text((this.selected() as VmInfo).bootOrderDisplay())
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.steelInkMuted)
           }
         }
@@ -711,7 +711,7 @@ export struct DashboardPage {
             .fontSize(11)
             .fontColor(Theme.steelInkMuted)
           Text('最近快照 · ' + (this.selected() as VmInfo).latestSnapshotDisplay())
-            .fontSize(9)
+            .fontSize(10)
             .fontColor('#BFD1DD')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -740,10 +740,10 @@ export struct DashboardPage {
       } else {
         Column({ space: 8 }) {
           AppIcon({ kind: 'monitor', iconSize: 30, iconColor: Theme.steelInkMuted })
-          Text('还没有虚拟机')
+          Text('还没有实例')
             .fontSize(15)
             .fontColor(Theme.steelInk)
-          Text('点击右上角「新建虚拟机」开始')
+          Text('点击右上角「新建实例」开始')
             .fontSize(11)
             .fontColor(Theme.steelInkMuted)
         }

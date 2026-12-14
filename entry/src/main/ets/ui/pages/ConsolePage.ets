@@ -37,10 +37,10 @@ export struct ConsolePage {
   @State private stateColor: string = Theme.stopped;
   @State private vmName: string = '';
   @State private uptimeText: string = '00:00:00';
-  @State private fpsText: string = '—';
-  @State private cpuText: string = '—';
-  @State private memoryText: string = '—';
-  @State private diskText: string = '—';
+@State private fpsText: string = '—';
+@State private cpuText: string = '—';
+@State private memoryText: string = '—';
+@State private diskText: string = '—';
   @State private cpuValues: string = '';
   @State private memoryRatio: number = 0;
   @State private diskRatio: number = 0;
@@ -65,6 +65,8 @@ export struct ConsolePage {
   private lastSampleAt: number = 0;
   private builtGeneration: number = -1;
   private builtSessionId: string = '';
+  private webAttached: boolean = false;
+  private pendingStart: boolean = false;
   private keepScreenOnApplied: boolean = false;
   private rendererRecoveryAttempts: number = 0;
 
@@ -90,6 +92,7 @@ export struct ConsolePage {
 
   onActiveChanged(): void {
     this.rendererRecoveryAttempts = 0;
+    this.pendingStart = false;
     this.rendererNotice = '';
     if (this.keyboardOn) {
       this.hideKeyboard();
@@ -159,7 +162,7 @@ export struct ConsolePage {
       return;
     }
     if (this.rendererRecoveryAttempts >= 2) {
-      promptAction.showToast({ message: '控制台渲染进程多次退出，请停止后重新启动虚拟机' });
+      promptAction.showToast({ message: '控制台渲染进程多次退出，请停止后重新启动实例' });
       return;
     }
     this.rendererRecoveryAttempts += 1;
@@ -196,6 +199,13 @@ export struct ConsolePage {
         this.cpuHistory = [];
         this.cpuValues = '';
         this.serialText = '等待串口/运行时输出…';
+        if (this.webAttached) {
+          try {
+            this.controller.loadUrl(url);
+          } catch (error) {
+            Log.exception('控制台加载 URL 失败', error as Object);
+          }
+        }
       }
     }
   }
@@ -300,9 +310,27 @@ export struct ConsolePage {
         Log.exception('runJavaScript 失败', error);
       });
     } catch (error) {
-      // controller 尚未附着到 Web 时 runJavaScript 可能同步抛错。
+      // controller 尚未附着到 Web 时，runJavaScript 可能同步抛错。
       Log.exception('runJavaScript 同步失败', error as Object);
       promptAction.showToast({ message: '控制台尚未就绪，请稍后重试' });
+    }
+  }
+
+  private reloadWeb(): void {
+    if (this.url.length === 0) {
+      this.ensureUrl();
+    }
+    if (this.url.length === 0) {
+      return;
+    }
+    this.webLoaded = false;
+    if (!this.webAttached) {
+      return;
+    }
+    try {
+      this.controller.loadUrl(this.url);
+    } catch (error) {
+      Log.exception('控制台重新加载失败', error as Object);
     }
   }
 
@@ -311,6 +339,14 @@ export struct ConsolePage {
     if (session === null) {
       return;
     }
+    // 页面尚未完成加载时，先重新加载 Web，等 onPageEnd 后再启动 v86。
+    if (!this.webLoaded) {
+      this.pendingStart = true;
+      this.reloadWeb();
+      promptAction.showToast({ message: '控制台正在加载，随后自动启动实例' });
+      return;
+    }
+    this.pendingStart = false;
     AppContext.sessions.stopOthers(session.id);
     AppContext.sessions.setState(session.id, VmSessionState.STARTING);
     this.stateText = '启动中…';
@@ -427,7 +463,7 @@ export struct ConsolePage {
     this.imeGuestSent = '';
   }
 
-  /** value 是已提交文本；previewText 是 IME 组合中的预览文本，两者都要同步到 guest。 */
+  /** value 是已提交文本；previewText 是 IME 组合中的预览文本，两者都要同步到 guest。*/
   private onImeChange(value: string, previewText?: PreviewText): void {
     if (this.imeSuppress) {
       this.imeSuppress = false;
@@ -511,30 +547,30 @@ export struct ConsolePage {
   private async createSnapshot(): Promise<void> {
     const session = AppContext.sessions.find(AppContext.activeId);
     if (session === null) {
-      this.snapshotStatus = '请先选择一台虚拟机。';
+      this.snapshotStatus = '请先选择一台实例。';
       return;
     }
     if (session.state !== VmSessionState.STOPPED) {
-      this.snapshotStatus = '请先停止虚拟机，再创建快照。';
+      this.snapshotStatus = '请先停止实例，再创建快照。';
       return;
     }
     try {
       const record = await AppContext.requireRepository().get(session.id);
       if (record === null) {
-        this.snapshotStatus = '虚拟机记录不存在。';
+        this.snapshotStatus = '实例记录不存在。';
         return;
       }
       await AppContext.requireSnapshots().create(record, session, '控制台快照 ' + Format.dateTime(Date.now()));
       this.snapshotStatus = '快照已创建。';
     } catch (error) {
-      this.snapshotStatus = '创建失败：' + AppContext.messageOf(error as Object);
+      this.snapshotStatus = '创建失败' + AppContext.messageOf(error as Object);
     }
   }
 
   private async deleteLatestSnapshot(): Promise<void> {
     const session = AppContext.sessions.find(AppContext.activeId);
     if (session === null) {
-      this.snapshotStatus = '请先选择一台虚拟机。';
+      this.snapshotStatus = '请先选择一台实例。';
       return;
     }
     const snapshots = await AppContext.requireRepository().listSnapshots(session.id);
@@ -640,7 +676,7 @@ export struct ConsolePage {
     .margin({ top: 8 })
   }
 
-  /** 竖屏下控制台按 4:3 屏幕比例给高度，避免 Scroll 里 layoutWeight 把画面压扁。 */
+  /** 竖屏下控制台按 4:3 屏幕比例给高度，避免 Scroll 的 layoutWeight 把画面压扁。*/
   private compactScreenHeight(): number {
     const width = this.screenWidth > 0 ? this.screenWidth : 360;
     const ratio = this.shortScreen ? 0.62 : 0.75;
@@ -648,7 +684,7 @@ export struct ConsolePage {
     return Math.max(220, Math.min(520, Math.round(width * ratio) + padding));
   }
 
-  /** 横屏时屏幕高度同时受可用窗口高度和 4:3 宽度约束。 */
+  /** 横屏时屏幕高度同时受可用窗口高度与 4:3 宽度约束。*/
   private landscapeScreenHeight(): number {
     const width = this.screenWidth > 0 ? this.screenWidth : 360;
     const ratioHeight = Math.round(width * 0.75) + 40;
@@ -674,8 +710,25 @@ export struct ConsolePage {
             .fileAccess(true)
             .zoomAccess(false)
             .mixedMode(MixedMode.All)
+            .onControllerAttached(() => {
+              this.webAttached = true;
+              if (this.url.length > 0) {
+                try {
+                  this.controller.loadUrl(this.url);
+                } catch (error) {
+                  Log.exception('控制台附着后加载失败', error as Object);
+                }
+              }
+            })
+            .onPageBegin(() => {
+              this.webLoaded = false;
+            })
             .onPageEnd(() => {
               this.webLoaded = true;
+              if (this.pendingStart && this.consoleVisible) {
+                this.pendingStart = false;
+                this.start();
+              }
             })
             .onRenderExited((event: OnRenderExitedEvent) => {
               if (event) {
@@ -683,7 +736,7 @@ export struct ConsolePage {
               }
             })
             .onErrorReceive((event: OnErrorReceiveEvent) => {
-              // 子资源 404 不应让「启动」按钮失效；只看主文档。
+              // 子资源 404 不应让主页面启动按钮失效；只看主文档。
               if (event.request.isMainFrame()) {
                 this.webLoaded = false;
               }
@@ -691,10 +744,10 @@ export struct ConsolePage {
         } else {
           Column({ space: 8 }) {
             AppIcon({ kind: 'monitor-pause', iconSize: 30, iconColor: Theme.onDarkFaint })
-            Text('还没有可用的虚拟机')
+            Text('还没有可用的实例')
               .fontSize(13)
               .fontColor(Theme.onDarkMuted)
-            Text('先在「虚拟机」页面选择一台虚拟机')
+            Text('先在「实例」页面选择一台实例')
               .fontSize(10)
               .fontColor(Theme.onDarkFaint)
           }
@@ -786,7 +839,7 @@ export struct ConsolePage {
           .fontColor(Theme.ink)
         Blank()
         Text('实时')
-          .fontSize(9)
+          .fontSize(10)
           .fontColor('#7FB2FF')
           .backgroundColor(Theme.accentSoft)
           .padding({ left: 7, right: 7, top: 2, bottom: 2 })
@@ -877,7 +930,7 @@ export struct ConsolePage {
 
       Scroll() {
         Text(this.serialText)
-          .fontSize(9.5)
+          .fontSize(10)
           .fontColor(Theme.terminalInk)
           .padding({ top: 8 })
           .width('100%')

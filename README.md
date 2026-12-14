@@ -1,6 +1,6 @@
-# V86 Manager for HarmonyOS
+# EiTRVO V86虚拟机 for HarmonyOS
 
-V86 Manager 是一个运行在 HarmonyOS 上的本地 x86 虚拟机管理应用。它使用 [v86](https://github.com/copy/v86) WebAssembly 模拟器，在设备本地创建、启动和管理 32 位 x86 虚拟机。
+EiTRVO V86虚拟机 是一个运行在 HarmonyOS 上的本地 x86 虚拟机管理应用。它使用 [v86](https://github.com/copy/v86) WebAssembly 模拟器，在设备本地创建、启动和管理 32 位 x86 虚拟机。
 
 应用不提供操作系统镜像，也不依赖云端虚拟机服务。用户自行准备合法授权的 IMG/ISO 镜像，虚拟机数据和磁盘文件全部保存在本地设备。
 

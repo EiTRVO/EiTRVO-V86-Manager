@@ -107,6 +107,9 @@ desktop.ini
 **/RELEASE-*.md
 
 
+# ===== Local recovery backups (required by AGENTS.md, never publish) =====
+/backup/
+
 # ===== Internal project documentation is kept outside the public source tree =====
 # README.md is intentionally part of the public project.
 /AGENTS.md

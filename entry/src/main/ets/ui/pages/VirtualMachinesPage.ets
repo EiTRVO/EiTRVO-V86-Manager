@@ -44,9 +44,9 @@ export struct VirtualMachinesPage {
   @State private bootIndex: number = 0;
   @State private networkOn: boolean = false;
   @State private acpiOn: boolean = false;
-  @State private directWriteOn: boolean = false;
+  @State private directWriteOn: boolean = true;
   @State private autoSavePausedOn: boolean = false;
-  @State private hdaLabel: string = '—';
+@State private hdaLabel: string = '未挂载';
   @State private hdbLabel: string = '未添加';
   @State private cdromLabel: string = '未挂载';
   @State private fdaLabel: string = '未添加';
@@ -243,7 +243,7 @@ export struct VirtualMachinesPage {
     this.bootIndex = record.bootOrder === 'hd' ? 1 : record.bootOrder === 'cd' ? 2 : 0;
     this.networkOn = record.ne2000;
     this.acpiOn = record.acpi;
-    this.directWriteOn = record.directWrite;
+    this.directWriteOn = true;
     this.autoSavePausedOn = record.autoSavePaused;
     this.updateMediaLabels(record);
   }
@@ -284,7 +284,7 @@ export struct VirtualMachinesPage {
       return;
     }
     if (!this.isStopped()) {
-      this.configStatus = '请先停止虚拟机，再修改配置。';
+      this.configStatus = '请先停止实例，再修改配置。';
       return;
     }
     try {
@@ -292,7 +292,7 @@ export struct VirtualMachinesPage {
       const memoryMb = this.memoryOptions[Math.min(this.memoryIndex, this.memoryOptions.length - 1)];
       const enablingDirect = this.directWriteOn && !record.directWrite;
       if (enablingDirect) {
-        // 第一次切到直写模式：先把已有 overlay 合并回基础 IMG，避免丢失旧改动。
+        // 第一次切换到直写模式：先把已有 overlay 合并回基础 IMG，避免丢失旧改动。
         AppContext.sessions.remove(record.id);
         this.configStatus = '正在把已有 overlay 合并回基础 IMG…';
         await OverlayCommitService.commit(record);
@@ -320,11 +320,11 @@ export struct VirtualMachinesPage {
       return;
     }
     if (!this.isStopped()) {
-      this.configStatus = '请先停止虚拟机，再删除。';
+      this.configStatus = '请先停止实例，再删除。';
       return;
     }
     AlertDialog.show({
-      title: '删除虚拟机',
+      title: '删除实例',
       message: '将删除“' + record.name + '”的配置、磁盘、快照和状态数据。基础媒体目录中的导入文件不会自动删除，可在设置页清理。',
       autoCancel: true,
       primaryButton: {
@@ -353,7 +353,7 @@ export struct VirtualMachinesPage {
       this.configRecord = null;
       this.selectedId = AppContext.activeId;
       await this.refresh();
-      this.configStatus = deleted ? '虚拟机已删除。' : '虚拟机不存在或已删除。';
+      this.configStatus = deleted ? '实例已删除。' : '实例不存在或已删除。';
     } catch (error) {
       this.configStatus = '删除失败：' + AppContext.messageOf(error as Object);
     } finally {
@@ -424,7 +424,7 @@ export struct VirtualMachinesPage {
       return;
     }
     if (!this.isStopped()) {
-      this.configStatus = '请先停止虚拟机，再更换介质。';
+      this.configStatus = '请先停止实例，再更换介质。';
       return;
     }
     const context = getContext(this) as common.UIAbilityContext;
@@ -468,7 +468,7 @@ export struct VirtualMachinesPage {
       return;
     }
     if (!this.isStopped()) {
-      this.configStatus = '请先停止虚拟机，再弹出/移除介质。';
+      this.configStatus = '请先停止实例，再弹出/移除介质。';
       return;
     }
     try {
@@ -507,7 +507,7 @@ export struct VirtualMachinesPage {
       return;
     }
     if (!this.isStopped()) {
-      this.configStatus = '请先停止虚拟机，再提交 overlay。';
+      this.configStatus = '请先停止实例，再提交 overlay。';
       return;
     }
     try {
@@ -524,7 +524,7 @@ export struct VirtualMachinesPage {
           }
           for (let k = 0; k < records[j].disks.length; k++) {
             if (records[j].disks[k].basePath === disk.basePath) {
-              this.configStatus = '基础镜像正被虚拟机“' + records[j].name +
+              this.configStatus = '基础镜像正被实例“' + records[j].name +
                 '”共用，提交会同时改变它；请先改为独立镜像。';
               return;
             }
@@ -538,7 +538,7 @@ export struct VirtualMachinesPage {
       AlertDialog.show({
         title: '提交 Overlay 到基础 IMG',
         message: '将把 ' + record.name + ' 的 fdb/hda/hdb 改动合并回 media/ 下的基础 IMG，' +
-          '并重置 overlay。该操作会修改原 IMG，且需要虚拟机已停止。' + snapshotHint,
+          '并重置 overlay。该操作会修改原 IMG，且需要实例已停止。' + snapshotHint,
         autoCancel: true,
         primaryButton: {
           value: '取消',
@@ -741,7 +741,7 @@ export struct VirtualMachinesPage {
             .layoutWeight(1)
           if (!this.compact) {
             Text(info.id)
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.onDarkMuted)
               .backgroundColor('#1FFFFFFF')
               .padding({ left: 5, right: 5, top: 1, bottom: 1 })
@@ -797,7 +797,7 @@ export struct VirtualMachinesPage {
   machineList() {
     Column() {
       Row({ space: 10 }) {
-        Text('全部虚拟机')
+        Text('全部实例')
           .fontSize(16)
           .fontColor(Theme.onDark)
         Text(this.filtered().length.toString() + ' 台')
@@ -838,7 +838,7 @@ export struct VirtualMachinesPage {
       if (this.filtered().length === 0) {
         Column({ space: 8 }) {
           AppIcon({ kind: 'server', iconSize: 26, iconColor: Theme.onDarkFaint })
-          Text('没有匹配的虚拟机')
+          Text('没有匹配的实例')
             .fontSize(13)
             .fontColor(Theme.onDarkMuted)
         }
@@ -859,7 +859,7 @@ export struct VirtualMachinesPage {
         .edgeEffect(EdgeEffect.Spring)
       }
 
-      Text(this.selected() === null ? '未选择虚拟机'
+      Text(this.selected() === null ? '未选择实例'
         : '已选择 1 台 · 分配内存 ' + (this.selected() as VmInfo).memoryDisplay() +
           ' · 磁盘 ' + (this.selected() as VmInfo).diskDisplay)
         .fontSize(10)
@@ -885,7 +885,7 @@ export struct VirtualMachinesPage {
         .fontColor(Theme.steelInk)
         .maxLines(1)
       Text(this.selectedStatLabel(kind))
-        .fontSize(9)
+        .fontSize(10)
         .fontColor(Theme.steelInkMuted)
     }
     .alignItems(HorizontalAlign.Start)
@@ -1016,7 +1016,7 @@ export struct VirtualMachinesPage {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text((this.selected() as VmInfo).snapshotCountDisplay())
-            .fontSize(9)
+            .fontSize(10)
             .fontColor(Theme.steelInkMuted)
         }
         .width('100%')
@@ -1027,7 +1027,7 @@ export struct VirtualMachinesPage {
         Row() {
           Column({ space: 2 }) {
             Text('启动顺序')
-              .fontSize(9)
+              .fontSize(10)
               .fontColor(Theme.steelInkMuted)
             Text((this.selected() as VmInfo).bootOrderDisplay())
               .fontSize(10)
@@ -1056,7 +1056,7 @@ export struct VirtualMachinesPage {
       } else {
         Column({ space: 8 }) {
           AppIcon({ kind: 'monitor', iconSize: 28, iconColor: Theme.steelInkMuted })
-          Text('选择一台虚拟机')
+          Text('选择一台实例')
             .fontSize(15)
             .fontColor(Theme.steelInk)
           Text('查看配置、磁盘和快照')
@@ -1080,7 +1080,7 @@ export struct VirtualMachinesPage {
   configSheet() {
     Column() {
       Row() {
-        Text('虚拟机配置')
+        Text('实例配置')
           .fontSize(18)
           .fontColor(Theme.ink)
         Blank()
@@ -1127,7 +1127,7 @@ export struct VirtualMachinesPage {
               Text('NE2000 网络（实验）')
                 .fontSize(12)
                 .fontColor(Theme.ink)
-              Text('需要重启虚拟机生效')
+              Text('需要重启实例生效')
                 .fontSize(10)
                 .fontColor(Theme.muted)
             }
@@ -1145,7 +1145,7 @@ export struct VirtualMachinesPage {
               Text('ACPI')
                 .fontSize(12)
                 .fontColor(Theme.ink)
-              Text('默认关闭；需要重启虚拟机生效')
+              Text('默认关闭；需要重启实例生效')
                 .fontSize(10)
                 .fontColor(Theme.muted)
             }
@@ -1155,8 +1155,8 @@ export struct VirtualMachinesPage {
               .onChange((isOn: boolean) => {
                 this.acpiOn = isOn;
                 if (isOn) {
-                  this.configStatus = 'ACPI 已开启：该功能可能导致您的虚拟机不稳定。';
-                  promptAction.showToast({ message: '该功能可能导致您的虚拟机不稳定' });
+                  this.configStatus = 'ACPI 已开启：该功能可能导致您的实例不稳定。';
+                  promptAction.showToast({ message: '该功能可能导致您的实例不稳定' });
                 } else {
                   this.configStatus = 'ACPI 已关闭。';
                 }
@@ -1165,7 +1165,7 @@ export struct VirtualMachinesPage {
           .width('100%')
 
           if (this.acpiOn) {
-            Text('警告：ACPI 可能导致您的虚拟机不稳定，请谨慎开启。')
+            Text('警告：ACPI 可能导致您的实例不稳定，请谨慎开启。')
               .fontSize(10)
               .fontColor(Theme.danger)
               .width('100%')
@@ -1186,7 +1186,7 @@ export struct VirtualMachinesPage {
               .onChange((isOn: boolean) => {
                 this.directWriteOn = isOn;
                 this.configStatus = isOn
-                  ? '直接写入已开启：应用配置时会先把已有 overlay 合并回 IMG。'
+                  ? '直接写入已开启：应用配置时会先把已有 overlay 合并到 IMG。'
                   : '直接写入已关闭：后续修改重新使用 overlay。';
               })
           }
@@ -1259,7 +1259,7 @@ export struct VirtualMachinesPage {
 
           Row({ space: 6 }) {
             AppIcon({ kind: 'trash-2', iconSize: 14, iconColor: Theme.danger })
-            Text('删除虚拟机')
+            Text('删除实例')
               .fontSize(12)
               .fontColor(Theme.danger)
           }
@@ -1298,7 +1298,7 @@ export struct VirtualMachinesPage {
           .fontSize(11)
           .fontColor(Theme.ink)
         Text(this.mediaValue(role))
-          .fontSize(9.5)
+          .fontSize(10)
           .fontColor(Theme.muted)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1342,7 +1342,7 @@ export struct VirtualMachinesPage {
         Column({ space: 14 }) {
           Row({ space: 8 }) {
             Column() {
-              PageHeader({ title: '虚拟机', subtitle: this.subtitle(), compact: this.compact })
+              PageHeader({ title: '实例', subtitle: this.subtitle(), compact: this.compact })
             }
             .layoutWeight(1)
 
